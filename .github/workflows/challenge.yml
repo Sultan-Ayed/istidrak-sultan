@@ -1,0 +1,58 @@
+name: Final challenge (two thresholds, same image)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  challenge:
+    name: Same image with PRIORITY_THRESHOLD 0.70 and 0.50
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Decision-rule and configuration tests (0.60/0.70, 0.60/0.50, 0.70/0.70, 1.20)
+        run: |
+          python -m pip install -r requirements-dev.txt
+          pytest -v tests/test_decision.py tests/test_config.py
+
+      - name: Run the challenge with Docker Compose
+        run: bash scripts/challenge.sh challenge-evidence.md
+
+      - name: Publish evidence to the job summary
+        if: always()
+        run: |
+          if [ -f challenge-evidence.md ]; then
+            cat challenge-evidence.md >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo ""
+              echo "### Raw markdown (copy into docs/evidence/challenge.md)"
+              echo ""
+              echo "~~~markdown"
+              cat challenge-evidence.md
+              echo "~~~"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload evidence file
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: challenge-evidence-${{ github.run_id }}
+          path: challenge-evidence.md
+          if-no-files-found: warn
+
+      - name: Clean up
+        if: always()
+        run: docker compose down || true
