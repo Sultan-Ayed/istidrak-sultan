@@ -136,6 +136,15 @@ jobs:
           echo "PREDICT_CODE=$CODE" >> "$GITHUB_ENV"
           echo "PREDICT_BODY=$BODY" >> "$GITHUB_ENV"
 
+      - name: Released image rejects invalid input and reports the expected model
+        run: |
+          CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/v1/predict \
+            -H "Content-Type: application/json" \
+            -d '{"delay_hours": 10, "failed_delivery_attempts": 2.5, "alternative_available": true}')
+          echo "Fractional attempts -> HTTP $CODE"
+          test "$CODE" = "422"
+          echo "$PREDICT_BODY" | jq -e '.model_version == "istidrak-lr-1.0.0"'
+
       - name: Write release evidence to the job summary
         run: |
           {
