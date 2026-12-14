@@ -1,4 +1,3 @@
-# istidrak-sultan
 # استدراك | Istidrak
 **فرز بلاغات تعثّر التوصيل | Triage for Delayed and Failed Delivery Reports**
 
@@ -9,8 +8,8 @@
 |---|---|
 | الإصدار | `v1.0.0` · النموذج `istidrak-lr-1.0.0` |
 | Pull Request المراجَع | [#1 CI: quality gate, Docker image release and verification](https://github.com/Sultan-Ayed/istidrak-sultan/pull/1) |
-| تشغيل الإصدار النهائي (CI and release) | RELEASE_RUN_URL |
-| Commit الإصدار النهائي | `RELEASE_COMMIT` (الوسم `v1.0.0`) |
+| تشغيل الإصدار النهائي (CI and release) | [CI and release - checks of the release commit](https://github.com/Sultan-Ayed/istidrak-sultan/commit/bbf172a90d86f318fa6ee56c45c0c41b13c4d791/checks) |
+| Commit الإصدار النهائي | `bbf172a90d86f318fa6ee56c45c0c41b13c4d791` (الوسم `v1.0.0`) |
 | أدلة التحدي الختامي | [`docs/evidence/challenge.md`](docs/evidence/challenge.md) |
 
 ---
@@ -265,7 +264,7 @@ pytest -v               # 49 اختبارًا
 | Docker Compose smoke test (`9d98a78`) | [run 49371349804](https://github.com/Sultan-Ayed/istidrak-sultan/actions/runs/49371349804): Healthy، و`/predict` 200 |
 | CI and release على الـ PR (`12cacc6`) | Image ID (built) = (loaded and run) = `sha256:b43f134eac51…` |
 | CI and release على `main` بعد الدمج (`28b1c3a`) | Image ID (built) = (loaded and run) = `sha256:ffb6ad781da8…` |
-| **الإصدار النهائي** | RELEASE_RUN_URL على `RELEASE_COMMIT` |
+| **الإصدار النهائي** | [CI and release - checks of the release commit](https://github.com/Sultan-Ayed/istidrak-sultan/commit/bbf172a90d86f318fa6ee56c45c0c41b13c4d791/checks) على `bbf172a90d86f318fa6ee56c45c0c41b13c4d791` |
 
 ---
 
