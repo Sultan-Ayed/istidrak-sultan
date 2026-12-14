@@ -264,7 +264,7 @@ PRIORITY_THRESHOLD=0.50 docker compose up -d \
 
 <footer><div class="wrap">
   استدراك · Istidrak v1.0.0 · إعداد سلطان بن عايد · مشروع تحدٍّ ضمن دورة ممارسات هندسة البرمجيات لأنظمة الذكاء الاصطناعي، إعداد المدربة ميعاد المري.<br>
-  استُخدم Claude (Anthropic) مدرّبًا خلال التنفيذ. التفاصيل في قسم المصادر في <a href="https://github.com/Sultan-Ayed/istidrak-sultan#readme">README</a>.
+   <a href="https://github.com/Sultan-Ayed/istidrak-sultan#readme">README</a>.
 </div></footer>
 </body>
 </html>
