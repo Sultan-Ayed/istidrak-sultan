@@ -1,0 +1,21 @@
+# Version control and CI
+.git
+.github
+
+# Python caches and virtual environments
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Not needed at runtime: the image serves the trained model only
+data/
+scripts/
+tests/
+docs/
+*.ipynb
+
+# Local settings are passed at runtime, never baked into the image
+.env
