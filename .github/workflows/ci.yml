@@ -1,0 +1,159 @@
+name: CI and release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: istidrak
+
+jobs:
+  quality-and-tests:
+    name: Quality checks and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Ruff check
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+      - name: mypy (app/)
+        run: mypy
+
+      - name: pytest
+        run: pytest -v
+
+  build-image:
+    name: Build and save Docker image
+    needs: quality-and-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image_id: ${{ steps.save.outputs.image_id }}
+      image_tag: ${{ steps.save.outputs.image_tag }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Build image
+        run: docker build -t "$IMAGE_NAME:${{ github.sha }}" .
+
+      - name: Save image archive (docker save)
+        id: save
+        run: |
+          TAG="${{ github.sha }}"
+          IMAGE_ID=$(docker image inspect "$IMAGE_NAME:$TAG" --format '{{.Id}}')
+          docker save "$IMAGE_NAME:$TAG" | gzip > istidrak-image.tar.gz
+          ls -lh istidrak-image.tar.gz
+          echo "Image ID: $IMAGE_ID"
+          echo "image_id=$IMAGE_ID" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Upload image archive as Actions artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: istidrak-image-${{ github.run_id }}
+          path: istidrak-image.tar.gz
+          retention-days: 14
+          if-no-files-found: error
+
+  verify-release:
+    name: Verify saved image (no rebuild)
+    needs: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE_TAG: ${{ needs.build-image.outputs.image_tag }}
+      EXPECTED_IMAGE_ID: ${{ needs.build-image.outputs.image_id }}
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out repository (compose.yaml only, nothing is built)
+        uses: actions/checkout@v5
+
+      - name: Download image archive
+        uses: actions/download-artifact@v8
+        with:
+          name: istidrak-image-${{ github.run_id }}
+
+      - name: Restore image (docker load) and compare Image ID
+        run: |
+          gunzip -c istidrak-image.tar.gz | docker load
+          LOADED_ID=$(docker image inspect "$IMAGE_NAME:$IMAGE_TAG" --format '{{.Id}}')
+          echo "Expected Image ID: $EXPECTED_IMAGE_ID"
+          echo "Loaded Image ID:   $LOADED_ID"
+          test "$LOADED_ID" = "$EXPECTED_IMAGE_ID"
+
+      - name: Run the same image with Compose (no build, no pull)
+        run: docker compose up -d --no-build --pull never --wait --wait-timeout 90
+
+      - name: Show container status and logs
+        run: |
+          docker compose ps
+          docker compose logs
+
+      - name: Check /health and /ready
+        run: |
+          curl -sS -i http://localhost:8000/health; echo
+          curl -sS -i http://localhost:8000/ready; echo
+          curl -sSf -o /dev/null http://localhost:8000/ready
+
+      - name: Send a real prediction request
+        run: |
+          RESPONSE=$(curl -sS -w '\n%{http_code}' -X POST http://localhost:8000/v1/predict \
+            -H "Content-Type: application/json" \
+            -d '{"delay_hours": 109.6, "failed_delivery_attempts": 3, "alternative_available": true}')
+          BODY=$(echo "$RESPONSE" | head -n 1)
+          CODE=$(echo "$RESPONSE" | tail -n 1)
+          echo "HTTP $CODE"
+          echo "$BODY" | jq .
+          test "$CODE" = "200"
+          echo "$BODY" | jq -e 'has("priority") and has("score") and has("model_version") and has("threshold_used")'
+          echo "PREDICT_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "PREDICT_BODY=$BODY" >> "$GITHUB_ENV"
+
+      - name: Write release evidence to the job summary
+        run: |
+          {
+            echo "## Istidrak - release verification"
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Source commit | \`$SOURCE_COMMIT\` |"
+            echo "| Workflow commit (github.sha) | \`$GITHUB_SHA\` |"
+            echo "| Image tag | \`$IMAGE_NAME:$IMAGE_TAG\` |"
+            echo "| Image ID (built) | \`$EXPECTED_IMAGE_ID\` |"
+            echo "| Image ID (loaded and run) | \`$(docker image inspect "$IMAGE_NAME:$IMAGE_TAG" --format '{{.Id}}')\` |"
+            echo "| POST /v1/predict | HTTP $PREDICT_CODE |"
+            echo "| Response | \`$PREDICT_BODY\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Final logs and clean up
+        if: always()
+        run: |
+          docker compose logs || true
+          docker compose down
