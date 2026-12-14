@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>استدراك | Istidrak: فرز بلاغات تعثّر التوصيل</title>
+<meta name="description" content="Istidrak: FastAPI + Logistic Regression triage service for delayed and failed delivery reports, with Docker, tests and CI/CD.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#14213d; --muted:#5b6478; --line:#e3e7ef; --bg:#f7f8fb; --card:#fff;
+    --brand:#0f766e; --brand-2:#14b8a6; --high:#c2410c; --high-bg:#fff1e7;
+    --normal:#1d4ed8; --normal-bg:#eaf1ff; --ok:#15803d; --ok-bg:#e8f7ee; --bad:#b91c1c; --bad-bg:#fdecec;
+    --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;color:var(--ink);background:var(--bg);line-height:1.8;font-size:16.5px}
+  a{color:var(--brand);text-decoration:none;font-weight:500}
+  a:hover{text-decoration:underline}
+  code,.mono{font-family:var(--mono);font-size:.86em;direction:ltr;unicode-bidi:embed}
+  code{background:#eef1f6;padding:.1em .4em;border-radius:5px}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+
+  /* nav */
+  nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  nav .wrap{display:flex;align-items:center;gap:22px;height:58px;overflow-x:auto;white-space:nowrap}
+  nav .logo{font-weight:700;color:var(--ink);margin-left:auto}
+  nav a{color:var(--muted);font-size:.93rem}
+
+  /* hero */
+  header.hero{background:linear-gradient(135deg,#0b3b3a 0%,#0f766e 55%,#14b8a6 100%);color:#fff;padding:72px 0 64px}
+  .eyebrow{font-size:.9rem;opacity:.85;letter-spacing:.02em}
+  .hero h1{font-size:clamp(2.2rem,5vw,3.4rem);margin:.2em 0 .1em;line-height:1.25}
+  .hero h1 span{font-weight:400;opacity:.8;font-size:.55em;display:block;direction:ltr;text-align:right}
+  .hero p.lead{font-size:1.15rem;max-width:720px;opacity:.95}
+  .badges{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+  .badge{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);padding:5px 13px;border-radius:999px;font-size:.88rem}
+  .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+  .btn{display:inline-block;padding:10px 20px;border-radius:10px;font-weight:700;font-size:.95rem}
+  .btn.primary{background:#fff;color:#0b3b3a}
+  .btn.ghost{border:1px solid rgba(255,255,255,.55);color:#fff}
+  .btn:hover{text-decoration:none;opacity:.92}
+
+  section{padding:60px 0;border-bottom:1px solid var(--line)}
+  section:nth-of-type(even){background:#fff}
+  h2{font-size:1.75rem;margin:0 0 6px}
+  .sub{color:var(--muted);margin:0 0 28px}
+  h3{font-size:1.12rem;margin:0 0 6px}
+
+  .grid{display:grid;gap:18px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+  section:nth-of-type(even) .card{background:var(--bg)}
+  .card p{margin:.3em 0 0;color:var(--muted)}
+  .tag{display:inline-block;font-size:.78rem;font-weight:700;padding:2px 10px;border-radius:999px;margin-bottom:8px}
+  .t-high{background:var(--high-bg);color:var(--high)} .t-normal{background:var(--normal-bg);color:var(--normal)}
+  .t-ok{background:var(--ok-bg);color:var(--ok)} .t-bad{background:var(--bad-bg);color:var(--bad)}
+
+  /* flow */
+  .flow{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;direction:ltr}
+  .node{flex:1 1 150px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px;text-align:center;font-size:.9rem}
+  .node b{display:block;font-family:var(--mono);font-size:.85rem;color:var(--brand)}
+  .node small{color:var(--muted);display:block;margin-top:4px}
+  .arrow{align-self:center;color:var(--brand-2);font-size:1.4rem}
+  .branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px;direction:ltr}
+  .branch{border-radius:10px;padding:10px 14px;font-family:var(--mono);font-size:.84rem}
+
+  /* tables */
+  .tbl{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+  table{border-collapse:collapse;width:100%;font-size:.93rem}
+  th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+  th{background:#f1f4f9;font-weight:700;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  td.ltr,th.ltr{direction:ltr;text-align:left}
+  .pill{font-weight:700;padding:2px 10px;border-radius:999px;font-size:.84rem;font-family:var(--mono)}
+
+  /* code */
+  pre{direction:ltr;text-align:left;background:#0f172a;color:#e2e8f0;padding:16px 18px;border-radius:12px;overflow-x:auto;font-family:var(--mono);font-size:.84rem;line-height:1.65;margin:10px 0 0}
+  pre .c{color:#94a3b8}
+
+  /* confusion matrix */
+  .cm{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;max-width:420px;direction:ltr;font-family:var(--mono);font-size:.88rem}
+  .cm div{padding:12px;border-radius:8px;text-align:center}
+  .cm .h{background:transparent;color:var(--muted);font-size:.8rem}
+  .cm .tp{background:var(--ok-bg);color:var(--ok);font-weight:700}
+  .cm .err{background:var(--bad-bg);color:var(--bad);font-weight:700}
+
+  /* pipeline */
+  .pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;counter-reset:job}
+  .job{position:relative;padding-top:30px}
+  .job::before{counter-increment:job;content:counter(job);position:absolute;top:-14px;right:20px;width:34px;height:34px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700}
+  .job ul{margin:8px 0 0;padding-right:18px;color:var(--muted);font-size:.92rem}
+
+  .callout{border-right:4px solid var(--brand);background:#ecfdf9;padding:16px 20px;border-radius:10px;margin-top:22px}
+  .callout.warn{border-color:var(--high);background:var(--high-bg)}
+  .links a{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:10px;color:var(--ink)}
+  .links a span{color:var(--muted);font-size:.85rem;font-family:var(--mono);direction:ltr}
+  footer{padding:36px 0;color:var(--muted);font-size:.9rem;text-align:center}
+  @media (max-width:640px){ .arrow{transform:rotate(90deg);flex-basis:100%;text-align:center} }
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <span class="logo">استدراك</span>
+  <a href="#problem">المشكلة</a><a href="#how">آلية العمل</a><a href="#api">الواجهة</a>
+  <a href="#model">النموذج</a><a href="#challenge">التحدي</a><a href="#cicd">CI/CD</a>
+  <a href="#run">التشغيل</a><a href="#evidence">الأدلة</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">مشروع تحدٍّ اختياري · ممارسات هندسة البرمجيات لأنظمة الذكاء الاصطناعي · أكاديمية سدايا</div>
+  <h1>استدراك <span>Istidrak · Delivery-Exception Triage</span></h1>
+  <p class="lead">خدمة API تستقبل بلاغ تعثّر توصيل وتعيد <b>توصية</b> بمسار المراجعة: <b>عادي</b> أو <b>مبكر</b>، بدرجة من نموذج تعلّم آلي وحدٍّ يضبطه مشرف المناوبة دون إعادة بناء أو تدريب.</p>
+  <div class="badges">
+    <span class="badge">v1.0.0</span><span class="badge">Python 3.13</span><span class="badge">FastAPI</span>
+    <span class="badge">Logistic Regression</span><span class="badge">49 اختبارًا</span>
+    <span class="badge">Docker Compose</span><span class="badge">GitHub Actions</span>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/Sultan-Ayed/istidrak-sultan">المستودع على GitHub</a>
+    <a class="btn ghost" href="https://github.com/Sultan-Ayed/istidrak-sultan/pull/1">Pull Request #1</a>
+    <a class="btn ghost" href="https://github.com/Sultan-Ayed/istidrak-sultan/blob/main/docs/evidence/challenge.md">أدلة التحدي</a>
+  </div>
+</div></header>
+
+<section id="problem"><div class="wrap">
+  <h2>المشكلة والمستخدمون</h2>
+  <p class="sub">البلاغات تُراجَع اليوم بترتيب وصولها، فقد ينتظر بلاغ متأخر أيامًا تعثّر فيه التسليم مرارًا خلف بلاغ أقل إلحاحًا، ويختلف قرار التصعيد من مناوبة لأخرى.</p>
+  <div class="grid g3">
+    <div class="card"><h3>موظف العمليات</h3><p>يرى أولوية البلاغ ويبدأ بالأهم. <b>القرار النهائي له</b>: الخدمة توصي ولا تقرر.</p></div>
+    <div class="card"><h3>مشرف المناوبة</h3><p>يضبط <code>PRIORITY_THRESHOLD</code> (مثلًا 0.50 في مناوبة التدخل المبكر)، ويرى الحد المطبَّق فعلًا في <code>threshold_used</code>.</p></div>
+    <div class="card"><h3>فريق التكامل والمراجع الفني</h3><p>يستدعي الواجهة، ويفهم أخطاء 422 و503، ويعيد تشغيل الإصدار نفسه.</p></div>
+  </div>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card"><span class="tag t-bad">False Negative</span><h3>بلاغ عاجل صُنّف عاديًا</h3><p>ينتظر العميل أطول، وقد تتكرر محاولات فاشلة مكلفة أو تُلغى الشحنة، ويثق الموظف بالتوصية فلا يلتفت.</p></div>
+    <div class="card"><span class="tag t-high">False Positives</span><h3>بلاغات كثيرة في المسار العاجل</h3><p>يزدحم المسار المبكر فتضيع الحالات الحرجة فعلًا ويتعب الفريق (alert fatigue). لذلك الحد قرار تشغيلي يضبطه المشرف.</p></div>
+  </div>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <h2>آلية العمل</h2>
+  <p class="sub">كل ملف في <code>app/</code> له مسؤولية واحدة. الإعدادات تُقرأ مرة واحدة عند بدء التشغيل.</p>
+  <div class="flow">
+    <div class="node"><b>POST /v1/predict</b><small>reporting system</small></div><div class="arrow">→</div>
+    <div class="node"><b>schemas.py</b><small>Pydantic strict · 422</small></div><div class="arrow">→</div>
+    <div class="node"><b>model ready?</b><small>no → 503</small></div><div class="arrow">→</div>
+    <div class="node"><b>predictor.py</b><small>predict_proba → score</small></div><div class="arrow">→</div>
+    <div class="node"><b>decision.py</b><small>score ≥ threshold ?</small></div>
+  </div>
+  <div class="branches">
+    <div class="branch" style="background:#ecfdf9;border:1px dashed var(--brand-2)">config.py ← PRIORITY_THRESHOLD (env, default 0.70)</div>
+    <div class="branch t-high">yes → "high"</div>
+    <div class="branch t-normal">no → "normal"</div>
+    <div class="branch t-ok">200 → priority · score · model_version · threshold_used</div>
+  </div>
+</div></section>
+
+<section id="api"><div class="wrap">
+  <h2>عقد الواجهة</h2>
+  <p class="sub">أسماء الحقول نفسها في البيانات والنموذج والكود والاختبارات.</p>
+  <div class="tbl"><table>
+    <tr><th>المسار</th><th>الحالات</th></tr>
+    <tr><td class="ltr"><code>GET /health</code></td><td><span class="pill t-ok">200</span> ما دامت الواجهة تعمل، حتى بلا نموذج</td></tr>
+    <tr><td class="ltr"><code>GET /ready</code></td><td><span class="pill t-ok">200</span> النموذج جاهز · <span class="pill t-bad">503</span> غير متاح</td></tr>
+    <tr><td class="ltr"><code>POST /v1/predict</code></td><td><span class="pill t-ok">200</span> طلب صحيح · <span class="pill t-high">422</span> مدخل غير صالح (مثل محاولات كسرية) · <span class="pill t-bad">503</span> بلا نموذج، دون تصنيف افتراضي</td></tr>
+  </table></div>
+  <div class="grid g2" style="margin-top:18px">
+    <div><h3>طلب</h3>
+<pre>{"delay_hours": 109.6,
+ "failed_delivery_attempts": 3,
+ "alternative_available": true}</pre></div>
+    <div><h3>استجابة 200</h3>
+<pre>{"priority": "normal",
+ "score": 0.6410651615243429,
+ "model_version": "istidrak-lr-1.0.0",
+ "threshold_used": 0.7}</pre></div>
+  </div>
+  <p class="sub" style="margin-top:16px">يُرفض بـ 422: محاولات <code>2.5</code>، وتأخير <code>-5</code> أو <code>200</code>، ومحاولات <code>11</code>، و<code>"yes"</code> بدل قيمة منطقية، ورقم كنص، وإرسال <code>priority_label</code>، وحقل ناقص.</p>
+</div></section>
+
+<section id="model"><div class="wrap">
+  <h2>البيانات والنموذج</h2>
+  <p class="sub">1000 بلاغ اصطناعي (seed = 42): normal ‏559 · high ‏441. ‏<code>StandardScaler + LogisticRegression</code>، تقسيم 750/250 قبل التدريب.</p>
+  <div class="grid g2">
+    <div class="tbl"><table>
+      <tr><th>الحد</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr>
+      <tr><td class="mono">0.50</td><td class="mono">0.916</td><td class="mono">0.941</td><td class="mono">0.864</td><td class="mono">0.901</td></tr>
+      <tr><td class="mono">0.70</td><td class="mono">0.824</td><td class="mono">0.923</td><td class="mono">0.655</td><td class="mono">0.766</td></tr>
+    </table></div>
+    <div class="card">
+      <h3>مصفوفة الالتباس عند 0.70</h3>
+      <div class="cm" style="margin-top:10px">
+        <div class="h"></div><div class="h">pred normal</div><div class="h">pred high</div>
+        <div class="h">actual normal</div><div class="tp">134</div><div class="err">6</div>
+        <div class="h">actual high</div><div class="err">38</div><div class="tp">72</div>
+      </div>
+    </div>
+  </div>
+  <div class="callout">رفع الحد من 0.50 إلى 0.70 جعل <b>23 بلاغًا عاجلًا إضافيًا</b> يُصنَّف عاديًا، بينما بقيت الإنذارات الخاطئة 6. <b>حالة خطأ:</b> بلاغ متأخر 109.6 ساعة بثلاث محاولات وبديل متاح، درجته 0.6411، فصُنّف عاديًا عند 0.70: حالة حدّية بين الحدين.</div>
+  <div class="callout warn">البيانات اصطناعية والنموذج يتعلم قاعدة صمّمناها، فالنتائج لا تثبت الأداء على بلاغات حقيقية، ولا توجد نسبة دقة مطلوبة.</div>
+</div></section>
+
+<section id="challenge"><div class="wrap">
+  <h2>التحدي الختامي: لماذا لم تتغيّر الأولوية؟</h2>
+  <p class="sub">الصورة بُنيت <b>مرة واحدة</b>، وشُغّلت بحدّين بإعادة إنشاء الحاوية فقط. الطلب نفسه، والدرجة نفسها، وImage ID نفسه.</p>
+  <div class="tbl"><table>
+    <tr><th>Threshold Setting</th><th>Score</th><th>Threshold Used</th><th>Priority</th><th class="ltr">Image ID</th></tr>
+    <tr><td class="mono">0.70</td><td class="mono">0.6410651615243429</td><td class="mono">0.7</td><td><span class="pill t-normal">normal</span></td><td class="ltr mono">sha256:c279701343eb…aadfc0d</td></tr>
+    <tr><td class="mono">0.50</td><td class="mono">0.6410651615243429</td><td class="mono">0.5</td><td><span class="pill t-high">high</span></td><td class="ltr mono">sha256:c279701343eb…aadfc0d</td></tr>
+  </table></div>
+  <h3 style="margin-top:30px">التشخيص</h3>
+  <div class="grid g3" style="margin-top:10px">
+    <div class="card"><span class="tag t-bad">الإعداد لم يصل</span><p>بعد <code>docker compose restart</code> فقط: <code>/health</code> = 200، لكن <code>threshold_used</code> = 0.7. متغيرات البيئة تُثبَّت عند <b>إنشاء</b> الحاوية.</p></div>
+    <div class="card"><span class="tag t-normal">وصل ولم تعبر الدرجة</span><p>بعد <code>--force-recreate</code>: <code>threshold_used</code> = 0.5، وطلب درجته 0.0014 بقي <code>normal</code>. الأولوية تتغير فقط بين 0.50 و0.70.</p></div>
+    <div class="card"><span class="tag t-high">حد غير صالح</span><p><code>PRIORITY_THRESHOLD=1.20</code>: الحاوية توقفت (exit 3) بـ <code>ConfigError</code> واضح، بلا رجوع صامت إلى 0.70.</p></div>
+  </div>
+  <div class="callout"><b>لماذا يرجع /health الحالة 200؟</b> لأنه يفحص حياة العملية فقط ولا يقرأ الإعدادات. الدليل على الحد المطبَّق هو <code>threshold_used</code> في الاستجابة وسطر السجل <code>priority_threshold=…</code> عند البدء.</div>
+</div></section>
+
+<section id="cicd"><div class="wrap">
+  <h2>الجودة وCI/CD</h2>
+  <p class="sub">يعمل <code>ci.yml</code> على كل Pull Request وعلى كل دفع إلى <code>main</code>، وأي فشل يوقف ما بعده.</p>
+  <div class="pipe">
+    <div class="card job"><h3>Quality checks and tests</h3><ul><li>Ruff check + format</li><li>mypy (strict) على <code>app/</code></li><li>pytest: ‏49 اختبار وحدة وتكامل وسلوك</li></ul></div>
+    <div class="card job"><h3>Build and save image</h3><ul><li>بناء الصورة مرة واحدة</li><li><code>docker save</code></li><li>رفعها كـ Actions artifact</li></ul></div>
+    <div class="card job"><h3>Verify saved image</h3><ul><li>جهاز جديد: <code>docker load</code></li><li>مقارنة Image ID</li><li>تشغيل الصورة نفسها: <code>/ready</code> و200 و422</li></ul></div>
+  </div>
+  <div class="callout"><b>المراجعة:</b> مراجعة ذاتية موثقة في PR #1 على <code>ci.yml</code> (التحقق من المسار السعيد فقط)، عولجت في <code>12cacc6</code> بإضافة فحص 422 وإصدار النموذج على الصورة المُصدَرة، ثم أُغلقت ودُمج الـ PR.</div>
+</div></section>
+
+<section id="run"><div class="wrap">
+  <h2>التشغيل</h2>
+  <div class="grid g2">
+    <div><h3>Python</h3>
+<pre>python -m pip install -r requirements-dev.txt
+uvicorn app.main:app --port 8000
+pytest -v</pre></div>
+    <div><h3>Docker Compose</h3>
+<pre>docker compose build
+docker compose up -d --wait
+<span class="c"># change the threshold without rebuilding</span>
+PRIORITY_THRESHOLD=0.50 docker compose up -d \
+  --no-build --force-recreate --wait</pre></div>
+  </div>
+</div></section>
+
+<section id="evidence"><div class="wrap">
+  <h2>الأدلة والروابط</h2>
+  <p class="sub">كل الأرقام في هذه الصفحة منقولة من تشغيلات فعلية في GitHub Actions.</p>
+  <div class="links">
+    <a href="https://github.com/Sultan-Ayed/istidrak-sultan/pull/1">Pull Request #1: المراجعة والدمج <span>#1</span></a>
+    <a href="https://github.com/Sultan-Ayed/istidrak-sultan/actions/runs/49382886401">تشغيل التحدي الختامي <span>run 49382886401</span></a>
+    <a href="https://github.com/Sultan-Ayed/istidrak-sultan/actions/runs/49371349804">Docker Compose smoke test <span>run 49371349804</span></a>
+    <a href="https://github.com/Sultan-Ayed/istidrak-sultan/tree/v1.0.0">الإصدار النهائي <span>tag v1.0.0</span></a>
+    <a href="https://github.com/Sultan-Ayed/istidrak-sultan/blob/main/docs/evidence/challenge.md">أدلة التحدي وفقرة التشخيص <span>docs/evidence/challenge.md</span></a>
+    <a href="https://github.com/Sultan-Ayed/istidrak-sultan/blob/main/docs/model_card.md">بطاقة النموذج <span>docs/model_card.md</span></a>
+    <a href="https://github.com/Sultan-Ayed/istidrak-sultan/blob/main/docs/data_card.md">بطاقة البيانات <span>docs/data_card.md</span></a>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  استدراك · Istidrak v1.0.0 · إعداد سلطان بن عايد · مشروع تحدٍّ ضمن دورة ممارسات هندسة البرمجيات لأنظمة الذكاء الاصطناعي، إعداد المدربة ميعاد المري.<br>
+  استُخدم Claude (Anthropic) مدرّبًا خلال التنفيذ. التفاصيل في قسم المصادر في <a href="https://github.com/Sultan-Ayed/istidrak-sultan#readme">README</a>.
+</div></footer>
+</body>
+</html>
