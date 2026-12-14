@@ -1,1 +1,96 @@
- 
+name: Docker Compose smoke test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build the image with Compose
+        run: docker compose build
+
+      - name: Record image ID and check image contents
+        run: |
+          IMAGE_ID=$(docker image inspect istidrak:local --format '{{.Id}}')
+          echo "IMAGE_ID=$IMAGE_ID" >> "$GITHUB_ENV"
+          echo "Image ID: $IMAGE_ID"
+          docker run --rm --entrypoint ls istidrak:local -l /app/models
+          docker run --rm --entrypoint sh istidrak:local -c \
+            'test ! -e /app/data && test ! -e /app/scripts && echo "OK: no data/ or scripts/ in the image - the model is loaded, never retrained"'
+
+      - name: Start the service and wait for the /ready healthcheck
+        run: docker compose up -d --no-build --wait --wait-timeout 90
+
+      - name: Show container status and logs
+        run: |
+          docker compose ps
+          docker compose logs
+
+      - name: Check /health and /ready
+        run: |
+          echo "--- GET /health"; curl -sS -i http://localhost:8000/health; echo
+          echo "--- GET /ready";  curl -sS -i http://localhost:8000/ready;  echo
+          curl -sSf -o /dev/null http://localhost:8000/ready
+
+      - name: Send a real prediction request
+        run: |
+          RESPONSE=$(curl -sS -w '\n%{http_code}' -X POST http://localhost:8000/v1/predict \
+            -H "Content-Type: application/json" \
+            -d '{"delay_hours": 109.6, "failed_delivery_attempts": 3, "alternative_available": true}')
+          BODY=$(echo "$RESPONSE" | head -n 1)
+          CODE=$(echo "$RESPONSE" | tail -n 1)
+          echo "HTTP $CODE"
+          echo "$BODY" | jq .
+          test "$CODE" = "200"
+          echo "$BODY" | jq -e 'has("priority") and has("score") and has("model_version") and has("threshold_used")'
+          echo "PREDICT_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "PREDICT_BODY=$BODY" >> "$GITHUB_ENV"
+
+      - name: Invalid request returns 422
+        run: |
+          CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/v1/predict \
+            -H "Content-Type: application/json" \
+            -d '{"delay_hours": 10, "failed_delivery_attempts": 2.5, "alternative_available": true}')
+          echo "HTTP $CODE"
+          test "$CODE" = "422"
+
+      - name: Stop and restart the same container
+        run: |
+          BEFORE=$(docker compose ps -q istidrak)
+          docker compose stop
+          docker compose ps -a
+          docker compose up -d --no-build --wait --wait-timeout 90
+          AFTER=$(docker compose ps -q istidrak)
+          echo "Container before: $BEFORE"
+          echo "Container after:  $AFTER"
+          test "$BEFORE" = "$AFTER"
+          curl -sSf http://localhost:8000/ready; echo
+
+      - name: Write evidence to the job summary
+        run: |
+          {
+            echo "## Istidrak - Docker Compose smoke test"
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            echo "| Image ID | \`$IMAGE_ID\` |"
+            echo "| POST /v1/predict | HTTP $PREDICT_CODE |"
+            echo "| Response | \`$PREDICT_BODY\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Final logs and clean up
+        if: always()
+        run: |
+          docker compose logs || true
+          docker compose down
